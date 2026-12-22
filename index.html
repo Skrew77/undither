@@ -1,160 +1,483 @@
 <!DOCTYPE html>
-<html lang="cs">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NTSC & CRT Unditherer (CGA / Apple II)</title>
+<title>Retro Unditherer</title>
 <style>
   :root {
-    --bg: #121216;
-    --panel: #1e1e24;
-    --text: #e0e0e8;
-    --accent: #00d2ff;
-    --border: #33333d;
+    --bg: #0d0f12;
+    --panel: #15181e;
+    --panel-2: #1b2028;
+    --line: #2a313c;
+    --line-strong: #3b4655;
+    --text: #e7edf4;
+    --muted: #8d99a8;
+    --accent: #57e3a1;
+    --accent-soft: rgba(87, 227, 161, 0.14);
+    --amber: #ffb86b;
   }
+  html { background: #0d0f12; }
+  * { box-sizing: border-box; }
   body {
-    font-family: system-ui, -apple-system, sans-serif;
-    background: var(--bg);
-    color: var(--text);
     margin: 0;
-    padding: 20px;
+    padding: 0 20px 48px;
+    min-height: 100vh;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(87, 227, 161, 0.10), transparent 60%),
+      conic-gradient(from 0deg at 50% 50%,
+        rgba(255, 255, 255, 0.055) 0 25%,
+        transparent 0 50%,
+        rgba(255, 255, 255, 0.055) 0 75%,
+        transparent 0);
+    background-size: 100% 100%, 8px 8px;
+    background-attachment: fixed;
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .app {
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  /* Header */
+  .app-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 20px;
+    padding: 28px 2px 22px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 20px;
+  }
+  .eyebrow {
+    margin: 0 0 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(1.5rem, 3vw, 2rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .status-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 0.8rem;
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .status-chip .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(87, 227, 161, 0.8);
+    flex-shrink: 0;
+  }
+
+  /* Numbered sections */
+  .step {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 20px 20px;
+    margin-bottom: 18px;
+  }
+  .step-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .step-index {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border: 1px solid rgba(87, 227, 161, 0.35);
+    border-radius: 6px;
+    padding: 3px 7px;
+    line-height: 1;
+  }
+  .step-head h2 {
+    margin: 0;
+    font-size: 0.86rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #cbd5e1;
+  }
+  .step-hint {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 0.78rem;
+  }
+
+  /* 1. Source */
+  .source-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .demo-card {
+    appearance: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    cursor: pointer;
+    transition: border-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
+  }
+  .demo-card:hover {
+    border-color: var(--line-strong);
+    transform: translateY(-1px);
+  }
+  .demo-card.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .demo-card canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    height: auto;
+    background: #000;
+    border: 1px solid #000;
+    border-radius: 6px;
+    image-rendering: pixelated;
+  }
+  .demo-card .card-label {
+    font-size: 0.82rem;
+    color: #d5dee8;
+    padding: 0 2px 2px;
+  }
+  .upload-tile {
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 122px;
+    padding: 12px;
+    border: 1px dashed var(--line-strong);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
   }
-  h1 { margin: 0 0 15px 0; font-size: 1.5rem; }
-  .controls {
-    background: var(--panel);
-    padding: 15px 20px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
+  .upload-tile:hover {
+    border-color: var(--accent);
+    color: var(--text);
+    background: var(--accent-soft);
+  }
+  .upload-tile .plus {
+    font-size: 1.5rem;
+    line-height: 1;
+    color: var(--accent);
+  }
+  .upload-tile strong {
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+  .upload-tile small {
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* 2. Processing */
+  .controls-grid {
     display: flex;
     flex-wrap: wrap;
-    gap: 20px;
-    align-items: center;
-    margin-bottom: 20px;
-    max-width: 1100px;
-    width: 100%;
-    box-sizing: border-box;
+    gap: 18px 22px;
+    align-items: flex-start;
   }
-  .control-group {
+  .control {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    font-size: 0.85rem;
+    gap: 7px;
+    flex: 1 1 180px;
+    min-width: 0;
+    font-size: 0.82rem;
+    color: #c4ceda;
   }
-  input[type="file"], select, button {
-    background: #2a2a32;
+  .control.mode-control { flex: 1.4 1 280px; }
+  .control label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .control .value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.78rem;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  select {
+    appearance: none;
+    width: 100%;
+    padding: 9px 34px 9px 11px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background-color: var(--panel-2);
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position:
+      calc(100% - 16px) 50%,
+      calc(100% - 11px) 50%;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
     color: var(--text);
-    border: 1px solid var(--border);
-    padding: 6px 10px;
-    border-radius: 4px;
+    font: inherit;
+    font-size: 0.84rem;
     cursor: pointer;
   }
-  button {
-    background: var(--accent);
-    color: #000;
-    font-weight: bold;
-    border: none;
-    padding: 8px 14px;
+  select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
-  button:hover { opacity: 0.9; }
-  .workspace {
-    display: flex;
-    gap: 20px;
-    flex-wrap: wrap;
-    justify-content: center;
+  input[type="range"] {
     width: 100%;
+    margin: 5px 0 4px;
+    accent-color: var(--accent);
+    cursor: pointer;
   }
-  .canvas-box {
-    background: var(--panel);
-    padding: 12px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
+  .control-note {
+    color: var(--muted);
+    font-size: 0.72rem;
+    line-height: 1.35;
+  }
+
+  /* 3. Preview */
+  .compare-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+  .screen {
+    min-width: 0;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .screen-head {
     display: flex;
-    flex-direction: column;
+    justify-content: space-between;
     align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
   }
-  .canvas-box h3 {
-    margin: 0 0 10px 0;
-    font-size: 0.95rem;
-    color: #aaa;
+  .screen-head .tag {
+    color: var(--accent);
   }
-  canvas {
+  .screen-body {
+    overflow: auto;
+    padding: 12px;
+    background: #050607;
+    min-height: 160px;
+  }
+  .screen-body canvas {
+    display: block;
+    margin: 0 auto;
+    max-width: none;
     background: #000;
-    max-width: 100%;
-    height: auto;
     border: 1px solid #000;
-  }
-  #origCanvas {
     image-rendering: pixelated;
+  }
+
+  @media (max-width: 1050px) {
+    .compare-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 720px) {
+    .app-header { flex-direction: column; align-items: flex-start; }
+    .source-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .step { padding: 16px; }
   }
 </style>
 </head>
 <body>
+<div class="app">
 
-  <h1>Retro NTSC / CRT Unditherer</h1>
-
-  <div class="controls">
-    <div class="control-group">
-      <label for="upload">1. Nahraj obrázek (PNG/GIF):</label>
-      <input type="file" id="upload" accept="image/*">
+  <header class="app-header">
+    <div>
+      <p class="eyebrow">Pixel Art / Analog Display Simulator</p>
+      <h1>Retro Unditherer</h1>
     </div>
-
-    <div class="control-group">
-      <label for="mode">2. Režim dekódování:</label>
-      <select id="mode">
-        <option value="ntsc">NTSC Composite (CGA / Apple II)</option>
-        <option value="blur">CRT RGB Blend (EGA / Amiga)</option>
-      </select>
+    <div class="status-chip" title="Current status">
+      <span class="dot"></span>
+      <span id="status">Ready</span>
     </div>
+  </header>
 
-    <div class="control-group" id="phaseGroup">
-      <label for="phase">Fázový posun (Hue): <span id="phaseVal">0°</span></label>
-      <input type="range" id="phase" min="0" max="360" value="0">
-    </div>
+  <main>
+    <!-- 1. Source -->
+    <section class="step">
+      <div class="step-head">
+        <span class="step-index">01</span>
+        <h2>Source</h2>
+        <span class="step-hint">Pick a demo scene or upload your own pixel art</span>
+      </div>
 
-    <div class="control-group" id="satGroup">
-      <label for="sat">Sytost barev (Chroma): <span id="satVal">1.8</span></label>
-      <input type="range" id="sat" min="0" max="4" step="0.1" value="1.8">
-    </div>
+      <div class="source-grid">
+        <button class="demo-card" type="button" data-demo="cga">
+          <canvas width="160" height="100" data-thumb="cga"></canvas>
+          <span class="card-label">CGA landscape</span>
+        </button>
+        <button class="demo-card" type="button" data-demo="ega">
+          <canvas width="160" height="100" data-thumb="ega"></canvas>
+          <span class="card-label">EGA castle</span>
+        </button>
+        <button class="demo-card" type="button" data-demo="test">
+          <canvas width="160" height="100" data-thumb="test"></canvas>
+          <span class="card-label">CGA test chart</span>
+        </button>
 
-    <div class="control-group">
-      <label for="scanlines">CRT Řádkování: <span id="scanVal">25%</span></label>
-      <input type="range" id="scanlines" min="0" max="80" value="25">
-    </div>
+        <label class="upload-tile" for="upload">
+          <span class="plus">+</span>
+          <strong>Upload image</strong>
+          <small>PNG, GIF or other image</small>
+        </label>
+        <input class="sr-only" type="file" id="upload" accept="image/*">
+      </div>
+    </section>
 
-    <div class="control-group">
-      <label for="scale">Zvětšení náhledu:</label>
-      <select id="scale">
-        <option value="1">1x (Originál)</option>
-        <option value="2" selected>2x</option>
-        <option value="3">3x</option>
-      </select>
-    </div>
+    <!-- 2. Processing -->
+    <section class="step">
+      <div class="step-head">
+        <span class="step-index">02</span>
+        <h2>Processing</h2>
+        <span class="step-hint">CGA / EGA CRT blending is the default</span>
+      </div>
 
-    <button id="demoBtn" title="Vygeneruje testovací CGA/Apple II vzor">Načíst testovací vzor</button>
-  </div>
+      <div class="controls-grid">
+        <div class="control mode-control">
+          <label for="mode">Processing method</label>
+          <select id="mode">
+            <option value="blur" selected>CGA / EGA CRT blur</option>
+            <option value="ntsc">NTSC composite (experimental)</option>
+          </select>
+        </div>
 
-  <div class="workspace">
-    <div class="canvas-box">
-      <h3>Původní ostré pixely (RGB)</h3>
-      <canvas id="origCanvas"></canvas>
-    </div>
-    <div class="canvas-box">
-      <h3>Výstup na analogovém monitoru</h3>
-      <canvas id="outCanvas"></canvas>
-    </div>
-  </div>
+        <div class="control" id="blurGroup">
+          <label for="blur">Neighbor blur <span class="value" id="blurVal">85%</span></label>
+          <input type="range" id="blur" min="0" max="100" step="1" value="85">
+          <span class="control-note">Blends each pixel with its horizontal neighbors.</span>
+        </div>
+
+        <div class="control" id="phaseGroup" style="display: none;">
+          <label for="phase">Phase offset (Hue) <span class="value" id="phaseVal">0°</span></label>
+          <input type="range" id="phase" min="0" max="360" value="0">
+        </div>
+
+        <div class="control" id="satGroup" style="display: none;">
+          <label for="sat">Color saturation (Chroma) <span class="value" id="satVal">1.8</span></label>
+          <input type="range" id="sat" min="0" max="4" step="0.1" value="1.8">
+        </div>
+
+        <div class="control">
+          <label for="scanlines">CRT scanlines <span class="value" id="scanVal">25%</span></label>
+          <input type="range" id="scanlines" min="0" max="80" value="25">
+        </div>
+
+        <div class="control">
+          <label for="scale">Preview scale</label>
+          <select id="scale">
+            <option value="1">1× (Original size)</option>
+            <option value="2" selected>2×</option>
+            <option value="3">3×</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Preview -->
+    <section class="step">
+      <div class="step-head">
+        <span class="step-index">03</span>
+        <h2>Preview</h2>
+        <span class="step-hint">Scroll panels if a large image overflows</span>
+      </div>
+
+      <div class="compare-grid">
+        <div class="screen">
+          <div class="screen-head">
+            <span>Dithered source</span>
+            <span>RGB pixels</span>
+          </div>
+          <div class="screen-body">
+            <canvas id="origCanvas"></canvas>
+          </div>
+        </div>
+
+        <div class="screen">
+          <div class="screen-head">
+            <span>Analog monitor</span>
+            <span class="tag" id="outTag">CRT blur</span>
+          </div>
+          <div class="screen-body">
+            <canvas id="outCanvas"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
 
 <script>
   const upload = document.getElementById('upload');
   const modeSelect = document.getElementById('mode');
   const phaseInput = document.getElementById('phase');
   const satInput = document.getElementById('sat');
+  const blurInput = document.getElementById('blur');
   const scanInput = document.getElementById('scanlines');
   const scaleSelect = document.getElementById('scale');
-  const demoBtn = document.getElementById('demoBtn');
+  const statusEl = document.getElementById('status');
+  const outTag = document.getElementById('outTag');
+  const blurGroup = document.getElementById('blurGroup');
+  const phaseGroup = document.getElementById('phaseGroup');
+  const satGroup = document.getElementById('satGroup');
 
   const origCanvas = document.getElementById('origCanvas');
   const outCanvas = document.getElementById('outCanvas');
@@ -162,165 +485,489 @@
   const outCtx = outCanvas.getContext('2d');
 
   let sourceImage = null;
+  let currentObjectUrl = null;
+  let renderQueued = false;
 
-  // Vytvoření zabudovaného testovacího vzoru (CGA / Apple II artifakty)
-  function createDemoImage() {
-    const temp = document.createElement('canvas');
-    temp.width = 320;
-    temp.height = 200;
-    const ctx = temp.getContext('2d');
+  function setStatus(text) {
+    statusEl.textContent = text;
+  }
 
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, 320, 200);
+  // 4x4 Bayer matrix for classic ordered dithering
+  const bayer4 = [
+    [0, 8, 2, 10],
+    [12, 4, 14, 6],
+    [3, 11, 1, 9],
+    [15, 7, 13, 5]
+  ];
 
-    // 16 různých 4-pixelových bitových vzorů (0000 až 1111)
-    // Tyto vzory vytvářejí na NTSC 16 odlišných barev!
-    for (let pattern = 0; pattern < 16; pattern++) {
-      const boxX = (pattern % 8) * 40;
-      const boxY = Math.floor(pattern / 8) * 70 + 10;
+  function bayer(x, y) {
+    return (bayer4[y & 3][x & 3] + 0.5) / 16;
+  }
 
-      for (let y = 0; y < 55; y++) {
-        for (let x = 0; x < 36; x++) {
-          const bit = (pattern >> (3 - (x % 4))) & 1;
-          ctx.fillStyle = bit ? '#FFFFFF' : '#000000';
-          ctx.fillRect(boxX + x + 2, boxY + y, 1, 1);
+  function dither(t, x, y) {
+    return t > bayer(x, y);
+  }
+
+  function ditherGradient(t, x, y, stops) {
+    const clamped = Math.max(0, Math.min(1, t));
+    const scaled = clamped * (stops.length - 1);
+    const i = Math.floor(scaled);
+    if (i >= stops.length - 1) return stops[stops.length - 1];
+    return dither(scaled - i, x, y) ? stops[i + 1] : stops[i];
+  }
+
+  function createPixelCanvas(w, h, fn) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(w, h);
+    const d = img.data;
+    let i = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const c = fn(x, y);
+        d[i++] = c[0];
+        d[i++] = c[1];
+        d[i++] = c[2];
+        d[i++] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas;
+  }
+
+  // Demo 1: CGA landscape (palette 1: black, cyan, magenta, white)
+  function createCgaLandscape() {
+    const W = 320, H = 200, horizon = 134;
+    const black = [0, 0, 0];
+    const cyan = [85, 255, 255];
+    const magenta = [255, 85, 255];
+    const white = [255, 255, 255];
+
+    return createPixelCanvas(W, H, (x, y) => {
+      if (y >= horizon) {
+        const wy = y - horizon;
+        const depth = wy / (H - horizon);
+        const wave = 0.5 + 0.5 * Math.sin(x * 0.22 + wy * 0.55 + Math.sin(wy * 0.3) * 1.5);
+        let t = 0.16 + 0.52 * wave * (1 - depth * 0.55);
+        if (Math.abs(x - 238) < 26 - depth * 18) t += 0.32 * wave;
+        if (dither(t, x, y)) return cyan;
+        if (dither(t * 0.55, x, y)) return magenta;
+        return black;
+      }
+
+      const ridgeFar = horizon - (24 + 17 * Math.sin(x * 0.018 + 1.1) + 8 * Math.sin(x * 0.044 + 0.4));
+      const ridgeNear = horizon - (8 + 11 * Math.sin(x * 0.03 + 2.7) + 5 * Math.sin(x * 0.071 + 1.9));
+      const sunDist = Math.hypot(x - 238, y - 46);
+
+      let col;
+      if (sunDist < 16) {
+        col = white;
+      } else if (sunDist < 27) {
+        col = dither((27 - sunDist) / 11, x, y) ? cyan : magenta;
+      } else {
+        const t = Math.pow(y / horizon, 1.7) * 0.95;
+        col = dither(t, x, y) ? magenta : black;
+      }
+
+      if (y > ridgeFar) {
+        col = dither(0.62 + 0.12 * Math.sin(x * 0.11), x, y) ? cyan : black;
+      }
+      if (y > ridgeNear) {
+        col = dither(0.42 + 0.18 * Math.sin(x * 0.05 + 0.7), x, y) ? cyan : black;
+      }
+      return col;
+    });
+  }
+
+  // Demo 2: EGA castle at sunset (16-color EGA palette)
+  function createEgaCastle() {
+    const W = 320, H = 200, horizon = 140;
+    const P = {
+      black: [0, 0, 0],
+      blue: [0, 0, 170],
+      red: [170, 0, 0],
+      brown: [170, 85, 0],
+      darkgray: [85, 85, 85],
+      lightgray: [170, 170, 170],
+      lightred: [255, 85, 85],
+      magenta: [170, 0, 170],
+      yellow: [255, 255, 85],
+      white: [255, 255, 255]
+    };
+    const sky = [P.blue, P.magenta, P.red, P.brown, P.yellow];
+
+    const inTower = (x, y, x0, x1, top) => {
+      if (x < x0 || x >= x1 || y < top || y >= horizon) return false;
+      if (y < top + 10) return ((x - x0) % 10) < 6;
+      return true;
+    };
+
+    const inWall = (x, y) => {
+      if (x < 172 || x >= 258 || y < 92 || y >= horizon) return false;
+      if (y < 102 && ((x - 172) % 9) >= 5) return false;
+      return true;
+    };
+
+    const windows = [
+      [158, 86, 165, 99],
+      [264, 96, 271, 109],
+      [186, 112, 193, 124],
+      [237, 112, 244, 124],
+      [211, 68, 218, 81]
+    ];
+
+    const stone = (x, y) => {
+      const row = Math.floor(y / 7);
+      const bx = (x + (row % 2) * 6) % 12;
+      if (y % 7 === 0 || bx === 0) return P.black;
+      const shade = 0.55 + 0.22 * Math.sin(x * 0.07) * Math.cos(y * 0.09);
+      return dither(shade, x, y) ? P.lightgray : P.darkgray;
+    };
+
+    const flag = (x, y) => {
+      if ((x === 216 || x === 217) && y >= 32 && y < 48) return P.darkgray;
+      if ((x === 160 || x === 161) && y >= 42 && y < 58) return P.darkgray;
+      if ((x === 266 || x === 267) && y >= 55 && y < 70) return P.darkgray;
+      if (y >= 34 && y < 42 && x >= 218 && x < 234) {
+        if (x - 218 < 16 * (1 - Math.abs(y - 38) / 4)) return P.lightred;
+      }
+      if (y >= 44 && y < 51 && x >= 162 && x < 176) {
+        if (x - 162 < 14 * (1 - Math.abs(y - 47.5) / 3.5)) return P.yellow;
+      }
+      if (y >= 57 && y < 64 && x >= 268 && x < 281) {
+        if (x - 268 < 13 * (1 - Math.abs(y - 60.5) / 3.5)) return P.lightred;
+      }
+      return null;
+    };
+
+    return createPixelCanvas(W, H, (x, y) => {
+      if (y >= horizon) {
+        const t = (y - horizon) / (H - horizon);
+        if (dither(0.42 - t * 0.25, x, y)) return P.brown;
+        if (dither(0.30, x, y)) return P.darkgray;
+        return P.black;
+      }
+
+      const sunDist = Math.hypot(x - 72, y - 104);
+      let col;
+      if (sunDist < 17) {
+        col = P.yellow;
+      } else if (sunDist < 24) {
+        col = dither((24 - sunDist) / 7, x, y) ? P.white : P.yellow;
+      } else {
+        col = ditherGradient(y / horizon, x, y, sky);
+      }
+
+      if (y < 48 && sunDist > 35) {
+        const h = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+        if (h % 211 === 0) col = P.white;
+      }
+
+      const f = flag(x, y);
+      if (f) return f;
+
+      const inCastle =
+        inTower(x, y, 148, 176, 58) ||
+        inTower(x, y, 254, 282, 70) ||
+        inTower(x, y, 205, 231, 48) ||
+        inWall(x, y);
+
+      if (!inCastle) return col;
+
+      const gateRect = x >= 208 && x < 224 && y >= 118;
+      const gateArch = (x - 215.5) * (x - 215.5) + (y - 118) * (y - 118) < 64 && y < 118;
+      if (gateRect || gateArch) return P.black;
+
+      for (const [x0, y0, x1, y1] of windows) {
+        if (x >= x0 && x < x1 && y >= y0 && y < y1) {
+          return dither(0.78, x, y) ? P.yellow : P.brown;
         }
       }
-    }
 
-    // Přidání klasického CGA ditherovaného přechodu dole
-    for (let y = 155; y < 190; y++) {
-      for (let x = 10; x < 310; x++) {
-        const ratio = (x - 10) / 300;
-        const threshold = ((x % 2) * 0.5 + (y % 2) * 0.25);
-        ctx.fillStyle = ratio > threshold ? '#55FFFF' : '#FF55FF';
-        ctx.fillRect(x, y, 1, 1);
+      return stone(x, y);
+    });
+  }
+
+  // Demo 3: 16 bit-pattern test chart + dithered gradient
+  function createTestPattern() {
+    const W = 320, H = 200;
+    const black = [0, 0, 0];
+    const white = [255, 255, 255];
+    const cyan = [85, 255, 255];
+    const magenta = [255, 85, 255];
+
+    return createPixelCanvas(W, H, (x, y) => {
+      for (let pattern = 0; pattern < 16; pattern++) {
+        const boxX = (pattern % 8) * 40;
+        const boxY = Math.floor(pattern / 8) * 70 + 10;
+        const px = x - (boxX + 2);
+        const py = y - boxY;
+        if (px >= 0 && px < 36 && py >= 0 && py < 55) {
+          const bit = (pattern >> (3 - (px % 4))) & 1;
+          return bit ? white : black;
+        }
       }
-    }
 
+      if (x >= 10 && x < 310 && y >= 155 && y < 190) {
+        const ratio = (x - 10) / 300;
+        const threshold = (x % 2) * 0.5 + (y % 2) * 0.25;
+        return ratio > threshold ? cyan : magenta;
+      }
+
+      return black;
+    });
+  }
+
+  const demoGenerators = {
+    cga: createCgaLandscape,
+    ega: createEgaCastle,
+    test: createTestPattern
+  };
+  const demoCache = {};
+
+  function getDemoCanvas(kind) {
+    if (!demoCache[kind]) {
+      const gen = demoGenerators[kind] || demoGenerators.cga;
+      demoCache[kind] = gen();
+    }
+    return demoCache[kind];
+  }
+
+  function setActiveDemo(kind) {
+    document.querySelectorAll('.demo-card').forEach((card) => {
+      card.classList.toggle('active', card.dataset.demo === kind);
+    });
+  }
+
+  function renderDemoThumbnails() {
+    document.querySelectorAll('.demo-card').forEach((card) => {
+      const kind = card.dataset.demo;
+      const thumb = card.querySelector('canvas');
+      const full = getDemoCanvas(kind);
+      const ctx = thumb.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(full, 0, 0, thumb.width, thumb.height);
+    });
+  }
+
+  function loadDemo(kind) {
+    const canvas = getDemoCanvas(kind);
+    sourceImage = canvas;
+    setActiveDemo(kind);
+    processImage();
+    setStatus(`Demo loaded: ${canvas.width}×${canvas.height} px`);
+  }
+
+  function loadFromUrl(url) {
     const img = new Image();
     img.onload = () => {
       sourceImage = img;
       processImage();
+      setStatus(`Loaded: ${img.width}×${img.height} px`);
     };
-    img.src = temp.toDataURL();
+    img.onerror = () => {
+      setStatus('Error: could not load the image');
+    };
+    img.src = url;
   }
 
-  // Hlavní zpracování obrazu
+  // Main image processing pipeline
   function processImage() {
     if (!sourceImage) return;
 
-    const scale = parseInt(scaleSelect.value);
-    const w = sourceImage.width;
-    const h = sourceImage.height;
+    try {
+      const scale = parseInt(scaleSelect.value, 10) || 1;
+      const w = sourceImage.width;
+      const h = sourceImage.height;
+      if (!w || !h) {
+        setStatus('Error: image has invalid dimensions');
+        return;
+      }
 
-    // Vykreslení originálu
-    origCanvas.width = w * scale;
-    origCanvas.height = h * scale;
-    origCtx.imageSmoothingEnabled = false;
-    origCtx.drawImage(sourceImage, 0, 0, w * scale, h * scale);
+      // Draw original image at 1:1 into an offscreen canvas
+      const rawCanvas = document.createElement('canvas');
+      rawCanvas.width = w;
+      rawCanvas.height = h;
+      const rawCtx = rawCanvas.getContext('2d');
+      rawCtx.drawImage(sourceImage, 0, 0);
+      const imgData = rawCtx.getImageData(0, 0, w, h);
+      const data = imgData.data;
 
-    // Získání surových dat v rozlišení 1:1
-    const rawCanvas = document.createElement('canvas');
-    rawCanvas.width = w;
-    rawCanvas.height = h;
-    const rawCtx = rawCanvas.getContext('2d');
-    rawCtx.drawImage(sourceImage, 0, 0);
-    const imgData = rawCtx.getImageData(0, 0, w, h);
-    const data = imgData.data;
+      const resultData = rawCtx.createImageData(w, h);
+      const out = resultData.data;
 
-    const resultData = new ImageData(w, h);
-    const out = resultData.data;
+      const mode = modeSelect.value;
+      const phaseOffset = (parseFloat(phaseInput.value) * Math.PI) / 180;
+      const saturation = parseFloat(satInput.value);
+      const blurAmount = parseFloat(blurInput.value);
 
-    const mode = modeSelect.value;
-    const phaseOffset = (parseFloat(phaseInput.value) * Math.PI) / 180;
-    const saturation = parseFloat(satInput.value);
+      document.getElementById('phaseVal').textContent = phaseInput.value + '°';
+      document.getElementById('satVal').textContent = saturation.toFixed(1);
+      document.getElementById('blurVal').textContent = blurAmount + '%';
+      document.getElementById('scanVal').textContent = scanInput.value + '%';
 
-    document.getElementById('phaseVal').textContent = phaseInput.value + '°';
-    document.getElementById('satVal').textContent = saturation.toFixed(1);
-    document.getElementById('scanVal').textContent = scanInput.value + '%';
+      const isNtsc = mode === 'ntsc';
+      blurGroup.style.display = isNtsc ? 'none' : 'flex';
+      phaseGroup.style.display = isNtsc ? 'flex' : 'none';
+      satGroup.style.display = isNtsc ? 'flex' : 'none';
+      outTag.textContent = isNtsc ? 'NTSC decode' : 'CRT blur';
 
-    document.getElementById('phaseGroup').style.display = mode === 'ntsc' ? 'flex' : 'none';
-    document.getElementById('satGroup').style.display = mode === 'ntsc' ? 'flex' : 'none';
+      if (isNtsc) {
+        // Experimental NTSC composite simulation (YIQ)
+        const chromaFreq = Math.PI / 2;
 
-    if (mode === 'ntsc') {
-      // Simulace NTSC kompozitního signálu (YIQ)
-      // 1 pixel odpovídá 1/4 periody barvonosné vlny (3.579545 MHz při 14.31818 MHz pixel clocku CGA)
-      const chromaFreq = Math.PI / 2;
+        for (let y = 0; y < h; y++) {
+          const composite = new Float32Array(w);
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const r = data[idx] / 255;
+            const g = data[idx + 1] / 255;
+            const b = data[idx + 2] / 255;
 
-      for (let y = 0; y < h; y++) {
-        // Kódování řádku do kompozitního signálu (Luma + modulovaná Chroma)
-        const composite = new Float32Array(w);
-        for (let x = 0; x < w; x++) {
-          const idx = (y * w + x) * 4;
-          const r = data[idx] / 255;
-          const g = data[idx + 1] / 255;
-          const b = data[idx + 2] / 255;
+            const Y = 0.299 * r + 0.587 * g + 0.114 * b;
+            const I = 0.596 * r - 0.274 * g - 0.322 * b;
+            const Q = 0.211 * r - 0.523 * g + 0.312 * b;
 
-          // RGB -> YIQ
-          const Y = 0.299 * r + 0.587 * g + 0.114 * b;
-          const I = 0.596 * r - 0.274 * g - 0.322 * b;
-          const Q = 0.211 * r - 0.523 * g + 0.312 * b;
-
-          const angle = x * chromaFreq + phaseOffset;
-          composite[x] = Y + I * Math.cos(angle) + Q * Math.sin(angle);
-        }
-
-        // Dekódování kompozitního signálu zpět (Low-pass filtr přes 4 pixely)
-        for (let x = 0; x < w; x++) {
-          let Y = 0, I = 0, Q = 0;
-
-          // Průměrování přes jednu celou periodu barvonosné vlny (4 vzorky)
-          for (let k = -1; k <= 2; k++) {
-            const sx = Math.min(w - 1, Math.max(0, x + k));
-            const sig = composite[sx];
-            const angle = sx * chromaFreq + phaseOffset;
-
-            Y += sig;
-            I += sig * Math.cos(angle) * 2;
-            Q += sig * Math.sin(angle) * 2;
+            const angle = x * chromaFreq;
+            composite[x] = Y + I * Math.cos(angle) + Q * Math.sin(angle);
           }
 
-          Y /= 4;
-          I = (I / 4) * saturation;
-          Q = (Q / 4) * saturation;
+          for (let x = 0; x < w; x++) {
+            let Y = 0, I = 0, Q = 0;
 
-          // YIQ -> RGB
-          const r = Y + 0.956 * I + 0.621 * Q;
-          const g = Y - 0.272 * I - 0.647 * Q;
-          const b = Y - 1.106 * I + 1.703 * Q;
+            for (let k = -1; k <= 2; k++) {
+              const sx = Math.min(w - 1, Math.max(0, x + k));
+              const sig = composite[sx];
+              const angle = sx * chromaFreq + phaseOffset;
 
-          const outIdx = (y * w + x) * 4;
-          out[outIdx] = Math.min(255, Math.max(0, r * 255));
-          out[outIdx + 1] = Math.min(255, Math.max(0, g * 255));
-          out[outIdx + 2] = Math.min(255, Math.max(0, b * 255));
-          out[outIdx + 3] = 255;
-        }
-      }
-    } else {
-      // CRT RGB Blend (horizontální Gaussovské váhování)
-      const weights = [0.15, 0.22, 0.26, 0.22, 0.15];
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          let r = 0, g = 0, b = 0;
-          for (let k = -2; k <= 2; k++) {
-            const sx = Math.min(w - 1, Math.max(0, x + k));
-            const idx = (y * w + sx) * 4;
-            const weight = weights[k + 2];
-            r += data[idx] * weight;
-            g += data[idx + 1] * weight;
-            b += data[idx + 2] * weight;
+              Y += sig;
+              I += sig * Math.cos(angle) * 2;
+              Q += sig * Math.sin(angle) * 2;
+            }
+
+            Y /= 4;
+            I = (I / 4) * saturation;
+            Q = (Q / 4) * saturation;
+
+            const r = Y + 0.956 * I + 0.621 * Q;
+            const g = Y - 0.272 * I - 0.647 * Q;
+            const b = Y - 1.106 * I + 1.703 * Q;
+
+            const outIdx = (y * w + x) * 4;
+            out[outIdx] = Math.min(255, Math.max(0, r * 255));
+            out[outIdx + 1] = Math.min(255, Math.max(0, g * 255));
+            out[outIdx + 2] = Math.min(255, Math.max(0, b * 255));
+            out[outIdx + 3] = 255;
           }
-          const outIdx = (y * w + x) * 4;
-          out[outIdx] = r;
-          out[outIdx + 1] = g;
-          out[outIdx + 2] = b;
-          out[outIdx + 3] = 255;
+        }
+      } else if (blurAmount <= 0) {
+        // No blur: copy source pixels directly
+        out.set(data);
+      } else {
+        // CGA / EGA CRT blur: horizontal Gaussian blend of neighboring pixels.
+        // The blur slider controls the kernel spread (sigma).
+        const radius = 3;
+        const sigma = (blurAmount / 100) * 1.6;
+        const denom = 2 * sigma * sigma;
+        const kernel = [];
+        let kernelSum = 0;
+        for (let k = -radius; k <= radius; k++) {
+          const weight = Math.exp(-(k * k) / denom);
+          kernel.push(weight);
+          kernelSum += weight;
+        }
+        for (let i = 0; i < kernel.length; i++) kernel[i] /= kernelSum;
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            let r = 0, g = 0, b = 0;
+            for (let k = -radius; k <= radius; k++) {
+              const sx = Math.min(w - 1, Math.max(0, x + k));
+              const idx = (y * w + sx) * 4;
+              const weight = kernel[k + radius];
+              r += data[idx] * weight;
+              g += data[idx + 1] * weight;
+              b += data[idx + 2] * weight;
+            }
+            const outIdx = (y * w + x) * 4;
+            out[outIdx] = r;
+            out[outIdx + 1] = g;
+            out[outIdx + 2] = b;
+            out[outIdx + 3] = 255;
+          }
         }
       }
+
+      rawCtx.putImageData(resultData, 0, 0);
+
+      // Source preview canvas
+      const outW = w * scale;
+      const outH = h * scale;
+      origCanvas.width = outW;
+      origCanvas.height = outH;
+      origCtx.imageSmoothingEnabled = false;
+      origCtx.drawImage(sourceImage, 0, 0, outW, outH);
+
+      // Output preview canvas with scanlines
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      outCtx.imageSmoothingEnabled = false;
+      outCtx.drawImage(rawCanvas, 0, 0, outW, outH);
+
+      const scanAmount = parseInt(scanInput.value, 10) / 100;
+      if (scanAmount > 0) {
+        outCtx.fillStyle = `rgba(0, 0, 0, ${scanAmount})`;
+        if (scale === 1) {
+          for (let y = 1; y < h; y += 2) {
+            outCtx.fillRect(0, y, outW, 1);
+          }
+        } else {
+          for (let y = 0; y < h; y++) {
+            outCtx.fillRect(0, y * scale + scale - 1, outW, 1);
+          }
+        }
+      }
+    } catch (err) {
+      console.error(err);
+      setStatus('Processing error: ' + err.message);
     }
+  }
 
-    rawCtx.putImageData(resultData, 0, 0);
+  function requestRender() {
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(() => {
+      renderQueued = false;
+      processImage();
+    });
+  }
 
-    // Finální vykreslení se zvětšením a CRT scanlines
-    outCanvas.width = w * scale;
+  document.querySelectorAll('.demo-card').forEach((card) => {
+    card.addEventListener('click', () => loadDemo(card.dataset.demo));
+  });
+
+  upload.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+
+    if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+    currentObjectUrl = URL.createObjectURL(file);
+    setActiveDemo(null);
+    setStatus('Loading ' + file.name + '…');
+    loadFromUrl(currentObjectUrl);
+  });
+
+  modeSelect.addEventListener('change', requestRender);
+  blurInput.addEventListener('input', requestRender);
+  phaseInput.addEventListener('input', requestRender);
+  satInput.addEventListener('input', requestRender);
+  scanInput.addEventListener('input', requestRender);
+  scaleSelect.addEventListener('change', requestRender);
+
+  renderDemoThumbnails();
+  loadDemo('cga');
+</script>
+</body>
+</html>
