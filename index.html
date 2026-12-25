@@ -17,6 +17,7 @@
     --accent: #57e3a1;
     --accent-soft: rgba(87, 227, 161, 0.14);
     --amber: #ffb86b;
+    --er-1: #5c6161; /* ~32% blend of #0f1415 and white */
   }
   html { background: #0d0f12; }
   * { box-sizing: border-box; }
@@ -63,6 +64,7 @@
   }
   h1 {
     margin: 0;
+    color: #fff;
     font-size: clamp(1.5rem, 3vw, 2rem);
     font-weight: 700;
     letter-spacing: -0.02em;
@@ -345,7 +347,7 @@
   <header class="app-header">
     <div>
       <p class="eyebrow">Pixel Art / Analog Display Simulator</p>
-      <h1>Retro Unditherer</h1>
+      <h1>Retro Undither<span style="color: var(--er-1);">er</span><span style="color: #363c3d;">er</span></h1>
     </div>
     <div class="status-chip" title="Current status">
       <span class="dot"></span>
