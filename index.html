@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Retro Unditherer</title>
+<link rel="icon" type="image/x-icon" href="favicon.ico">
 <style>
   :root {
     --bg: #0d0f12;
@@ -288,6 +289,10 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
+    align-items: start;
+  }
+  .compare-grid.stacked {
+    grid-template-columns: minmax(0, 1fr);
   }
   .screen {
     min-width: 0;
@@ -313,7 +318,7 @@
     color: var(--accent);
   }
   .screen-body {
-    overflow: auto;
+    overflow: hidden;
     padding: 12px;
     background: #050607;
     min-height: 160px;
@@ -321,14 +326,11 @@
   .screen-body canvas {
     display: block;
     margin: 0 auto;
-    max-width: none;
+    max-width: 100%;
+    height: auto;
     background: #000;
     border: 1px solid #000;
     image-rendering: pixelated;
-  }
-
-  @media (max-width: 1050px) {
-    .compare-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 720px) {
     .app-header { flex-direction: column; align-items: flex-start; }
@@ -401,8 +403,8 @@
         </div>
 
         <div class="control" id="blurGroup">
-          <label for="blur">Neighbor blur <span class="value" id="blurVal">85%</span></label>
-          <input type="range" id="blur" min="0" max="100" step="1" value="85">
+          <label for="blur">Neighbor blur <span class="value" id="blurVal">66%</span></label>
+          <input type="range" id="blur" min="0" max="100" step="1" value="66">
           <span class="control-note">Blends each pixel with its horizontal neighbors.</span>
         </div>
 
@@ -437,7 +439,7 @@
       <div class="step-head">
         <span class="step-index">03</span>
         <h2>Preview</h2>
-        <span class="step-hint">Scroll panels if a large image overflows</span>
+        <span class="step-hint">Side by side when they fit, otherwise stacked top to bottom</span>
       </div>
 
       <div class="compare-grid">
@@ -479,6 +481,7 @@
   const phaseGroup = document.getElementById('phaseGroup');
   const satGroup = document.getElementById('satGroup');
 
+  const compareGrid = document.querySelector('.compare-grid');
   const origCanvas = document.getElementById('origCanvas');
   const outCanvas = document.getElementById('outCanvas');
   const origCtx = origCanvas.getContext('2d');
@@ -487,6 +490,18 @@
   let sourceImage = null;
   let currentObjectUrl = null;
   let renderQueued = false;
+  let lastPreviewWidth = 0;
+
+  function updatePreviewLayout(previewWidth) {
+    if (previewWidth) lastPreviewWidth = previewWidth;
+    if (!lastPreviewWidth || !compareGrid) return;
+
+    // Per-screen chrome: 2px outer border + 24px panel padding + 2px canvas border.
+    const screenChrome = 28;
+    const gap = 18;
+    const neededWidth = lastPreviewWidth * 2 + screenChrome * 2 + gap;
+    compareGrid.classList.toggle('stacked', compareGrid.clientWidth < neededWidth);
+  }
 
   function setStatus(text) {
     statusEl.textContent = text;
@@ -915,6 +930,7 @@
       outCanvas.height = outH;
       outCtx.imageSmoothingEnabled = false;
       outCtx.drawImage(rawCanvas, 0, 0, outW, outH);
+      updatePreviewLayout(outW);
 
       const scanAmount = parseInt(scanInput.value, 10) / 100;
       if (scanAmount > 0) {
@@ -965,6 +981,7 @@
   satInput.addEventListener('input', requestRender);
   scanInput.addEventListener('input', requestRender);
   scaleSelect.addEventListener('change', requestRender);
+  window.addEventListener('resize', () => updatePreviewLayout());
 
   renderDemoThumbnails();
   loadDemo('cga');
